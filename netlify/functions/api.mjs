@@ -30,8 +30,10 @@ const setSessionCookie = (context, token) => context.cookies.set({
   sameSite:"strict", expires:new Date(Date.now()+12*60*60*1000)
 });
 const getSession = (request, context) => {
-  const token=context?.cookies?.get("sw_session") ||
-    (request.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("sw_session="))?.slice(11);
+  const stored=context?.cookies?.get("sw_session");
+  const contextToken=typeof stored==="string" ? stored : stored?.value;
+  const headerToken=(request.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("sw_session="))?.slice(11);
+  const token=contextToken || headerToken;
   return token ? verify(token) : null;
 };
 const hash = async value => {
