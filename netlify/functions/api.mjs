@@ -60,6 +60,15 @@ export default async (event, context) => {
     const path=new URL(event.url).pathname.replace(/^\/.netlify\/functions\/api\/?/,"").replace(/^api\/?/,"");
     const method=event.method;
     if(method==="OPTIONS") return new Response(null,{status:204});
+    if(method==="GET" && path==="debug") {
+      const auth=(event.headers.get("authorization")||"").match(/^Bearer\\s+(.+)$/i);
+      const bearer=auth?.[1] || null;
+      const session=bearer ? verify(bearer) : null;
+      const cookie=(event.headers.get("cookie")||"").includes("sw_session=");
+      console.log("SW_DIAGNOSTIC", JSON.stringify({method,path,authorizationPresent:!!event.headers.get("authorization"),bearerPresent:!!bearer,sessionValid:!!session,role:session?.role||null,cookiePresent:cookie,sessionSecretConfigured:secret().length>=32}));
+      return json({ok:true,authorizationPresent:!!event.headers.get("authorization"),bearerPresent:!!bearer,sessionValid:!!session,role:session?.role||null,cookiePresent:cookie,sessionSecretConfigured:secret().length>=32});
+    }
+    console.log("SW_REQUEST", JSON.stringify({method,path,authorizationPresent:!!event.headers.get("authorization")}));
     if(method==="GET" && path==="status") {
       const s=await read();
       return json({configured:!!s.admin, participants:s.participants.length, open:s.open, drawn:s.drawn});
@@ -73,7 +82,7 @@ export default async (event, context) => {
       return json({ok:true});
     }
     if(method==="POST" && path==="login") {
-      const input=await body(event); const s=await read();
+      const input=await body(event); console.log("SW_LOGIN_ATTEMPT", JSON.stringify({role:input.role||"participant"})); const s=await read();
       if(input.role==="admin") {
         if(!s.admin || !await matches(String(input.password||""),s.admin)) return json({error:"Identifiants incorrects."},401);
         const token=sign({role:"admin",exp:Date.now()+12*3600*1000});
@@ -91,6 +100,7 @@ export default async (event, context) => {
     }
     if(method==="POST" && path==="logout") { context.cookies.delete("sw_session"); return json({ok:true}); }
     const session=getSession(event,context);
+    console.log("SW_AUTH_CHECK", JSON.stringify({method,path,sessionValid:!!session,role:session?.role||null,authorizationPresent:!!event.headers.get("authorization")}));
     if(method==="GET" && path==="me") {
       if(!session) return json({authenticated:false});
       if(adminOnly(session)) return json({authenticated:true,role:"admin"});
