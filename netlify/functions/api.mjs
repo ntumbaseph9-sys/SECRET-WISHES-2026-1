@@ -44,15 +44,15 @@ const matches = async (value, stored) => {
     return derived.length===expected.length && timingSafeEqual(derived,expected);
   } catch { return false; }
 };
-const body = async event => { try { return await event.request.json(); } catch { return {}; } };
+const body = async request => { try { return await request.json(); } catch { return {}; } };
 const randomCode = () => randomBytes(5).toString("hex").toUpperCase();
 const adminOnly = s => s?.role==="admin";
 const participantOnly = s => s?.role==="participant";
 
 export default async (event) => {
   try {
-    const path=new URL(event.request.url).pathname.replace(/^\/.netlify\/functions\/api\/?/,"").replace(/^api\/?/,"");
-    const method=event.request.method;
+    const path=new URL(event.url).pathname.replace(/^\/.netlify\/functions\/api\/?/,"").replace(/^api\/?/,"");
+    const method=event.method;
     if(method==="OPTIONS") return new Response(null,{status:204});
     if(method==="GET" && path==="status") {
       const s=await read();
@@ -70,14 +70,14 @@ export default async (event) => {
       const input=await body(event); const s=await read();
       if(input.role==="admin") {
         if(!s.admin || !await matches(String(input.password||""),s.admin)) return json({error:"Identifiants incorrects."},401);
-        return json({ok:true,role:"admin"},{}, { "set-cookie":cookie(sign({role:"admin",exp:Date.now()+12*3600*1000})) });
+        return json({ok:true,role:"admin"},200,{ "set-cookie":cookie(sign({role:"admin",exp:Date.now()+12*3600*1000})) });
       }
       const code=String(input.code||"").trim().toUpperCase();
       if(!code) return json({error:"Entre ton code personnel."},400);
       let found=null;
       for(const p of s.participants) if(await matches(code,p.codeHash)) { found=p; break; }
       if(!found) return json({error:"Code personnel incorrect."},401);
-      return json({ok:true,role:"participant"},{}, { "set-cookie":cookie(sign({role:"participant",id:found.id,exp:Date.now()+12*3600*1000})) });
+      return json({ok:true,role:"participant"},200,{ "set-cookie":cookie(sign({role:"participant",id:found.id,exp:Date.now()+12*3600*1000})) });
     }
     if(method==="POST" && path==="logout") return json({ok:true},200,{"set-cookie":cookie("",0)});
     const session=getSession(event);
