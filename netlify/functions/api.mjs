@@ -61,7 +61,7 @@ export default async (event, context) => {
     const method=event.method;
     if(method==="OPTIONS") return new Response(null,{status:204});
     if(method==="GET" && path==="debug") {
-      const auth=(event.headers.get("authorization")||"").match(/^Bearer\\s+(.+)$/i);
+      const auth=(event.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i);
       const bearer=auth?.[1] || null;
       const session=bearer ? verify(bearer) : null;
       const cookie=(event.headers.get("cookie")||"").includes("sw_session=");
