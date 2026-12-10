@@ -25,10 +25,13 @@ const verify = token => {
     return p.exp>Date.now()?p:null;
   } catch { return null; }
 };
-const cookie = (token, maxAge=60*60*12) => `sw_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
-const getSession = event => {
-  const raw=event.headers.get("cookie")||"";
-  const token=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith("sw_session="))?.slice(11);
+const setSessionCookie = (context, token) => context.cookies.set({
+  name:"sw_session", value:token, path:"/", httpOnly:true, secure:true,
+  sameSite:"strict", expires:new Date(Date.now()+12*60*60*1000)
+});
+const getSession = (request, context) => {
+  const token=context?.cookies?.get("sw_session") ||
+    (request.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("sw_session="))?.slice(11);
   return token ? verify(token) : null;
 };
 const hash = async value => {
@@ -49,7 +52,7 @@ const randomCode = () => randomBytes(5).toString("hex").toUpperCase();
 const adminOnly = s => s?.role==="admin";
 const participantOnly = s => s?.role==="participant";
 
-export default async (event) => {
+export default async (event, context) => {
   try {
     const path=new URL(event.url).pathname.replace(/^\/.netlify\/functions\/api\/?/,"").replace(/^api\/?/,"");
     const method=event.method;
@@ -70,17 +73,19 @@ export default async (event) => {
       const input=await body(event); const s=await read();
       if(input.role==="admin") {
         if(!s.admin || !await matches(String(input.password||""),s.admin)) return json({error:"Identifiants incorrects."},401);
-        return json({ok:true,role:"admin"},200,{ "set-cookie":cookie(sign({role:"admin",exp:Date.now()+12*3600*1000})) });
+        setSessionCookie(context,sign({role:"admin",exp:Date.now()+12*3600*1000}));
+        return json({ok:true,role:"admin"});
       }
       const code=String(input.code||"").trim().toUpperCase();
       if(!code) return json({error:"Entre ton code personnel."},400);
       let found=null;
       for(const p of s.participants) if(await matches(code,p.codeHash)) { found=p; break; }
       if(!found) return json({error:"Code personnel incorrect."},401);
-      return json({ok:true,role:"participant"},200,{ "set-cookie":cookie(sign({role:"participant",id:found.id,exp:Date.now()+12*3600*1000})) });
+      setSessionCookie(context,sign({role:"participant",id:found.id,exp:Date.now()+12*3600*1000}));
+      return json({ok:true,role:"participant"});
     }
-    if(method==="POST" && path==="logout") return json({ok:true},200,{"set-cookie":cookie("",0)});
-    const session=getSession(event);
+    if(method==="POST" && path==="logout") { context.cookies.delete("sw_session"); return json({ok:true}); }
+    const session=getSession(event,context);
     if(method==="GET" && path==="me") {
       if(!session) return json({authenticated:false});
       if(adminOnly(session)) return json({authenticated:true,role:"admin"});
