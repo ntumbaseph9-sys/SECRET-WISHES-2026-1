@@ -30,10 +30,11 @@ const setSessionCookie = (context, token) => context.cookies.set({
   sameSite:"strict", expires:new Date(Date.now()+12*60*60*1000)
 });
 const getSession = (request, context) => {
+  const bearer=(request.headers.get("authorization")||"").match(/^Bearer\\s+(.+)$/i)?.[1];
   const stored=context?.cookies?.get("sw_session");
   const contextToken=typeof stored==="string" ? stored : stored?.value;
   const headerToken=(request.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("sw_session="))?.slice(11);
-  const token=contextToken || headerToken;
+  const token=bearer || contextToken || headerToken;
   return token ? verify(token) : null;
 };
 const hash = async value => {
@@ -75,16 +76,18 @@ export default async (event, context) => {
       const input=await body(event); const s=await read();
       if(input.role==="admin") {
         if(!s.admin || !await matches(String(input.password||""),s.admin)) return json({error:"Identifiants incorrects."},401);
-        setSessionCookie(context,sign({role:"admin",exp:Date.now()+12*3600*1000}));
-        return json({ok:true,role:"admin"});
+        const token=sign({role:"admin",exp:Date.now()+12*3600*1000});
+        setSessionCookie(context,token);
+        return json({ok:true,role:"admin",token});
       }
       const code=String(input.code||"").trim().toUpperCase();
       if(!code) return json({error:"Entre ton code personnel."},400);
       let found=null;
       for(const p of s.participants) if(await matches(code,p.codeHash)) { found=p; break; }
       if(!found) return json({error:"Code personnel incorrect."},401);
-      setSessionCookie(context,sign({role:"participant",id:found.id,exp:Date.now()+12*3600*1000}));
-      return json({ok:true,role:"participant"});
+      const token=sign({role:"participant",id:found.id,exp:Date.now()+12*3600*1000});
+      setSessionCookie(context,token);
+      return json({ok:true,role:"participant",token});
     }
     if(method==="POST" && path==="logout") { context.cookies.delete("sw_session"); return json({ok:true}); }
     const session=getSession(event,context);
