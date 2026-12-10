@@ -87,7 +87,7 @@ export default async (event) => {
       if(participantOnly(session)) {
         const s=await read(); const p=s.participants.find(x=>x.id===session.id);
         if(!p) return json({authenticated:false});
-        return json({authenticated:true,role:"participant",name:p.name,recipient:s.drawn?p.recipient:null,drawn:s.drawn,open:s.open});
+        return json({authenticated:true,role:"participant",name:p.name,recipient:s.drawn && s.open?p.recipient:null,drawn:s.drawn,open:s.open});
       }
       return json({authenticated:false});
     }
